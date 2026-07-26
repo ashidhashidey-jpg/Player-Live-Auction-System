@@ -1,0 +1,757 @@
+{
+  "info": {
+    "name": "Player Live Auction System \u2014 API",
+    "description": "Auth (register, OTP email verification, login, refresh rotation, forgot/reset password, logout) plus core resource endpoints. Import alongside the 'Auction11 Local' environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register (Player)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Player\",\n  \"email\": \"{{playerEmail}}\",\n  \"password\": \"Password123\",\n  \"phone\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Verify Email (OTP)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data && data.accessToken) { pm.environment.set('accessToken', data.accessToken); }",
+                  "  const csrf = pm.cookies.get('csrfToken');",
+                  "  if (csrf) { pm.environment.set('csrfToken', csrf); }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/verify-email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{playerEmail}}\",\n  \"otp\": \"{{otpCode}}\"\n}"
+            }
+          },
+          "description": "Read the 6-digit OTP from the email sent via Gmail SMTP (or from server logs in dev), then set it as the {{otpCode}} environment variable before running this request."
+        },
+        {
+          "name": "Resend OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/resend-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{playerEmail}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data && data.accessToken) { pm.environment.set('accessToken', data.accessToken); }",
+                  "  const csrf = pm.cookies.get('csrfToken');",
+                  "  if (csrf) { pm.environment.set('csrfToken', csrf); }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{playerEmail}}\",\n  \"password\": \"Password123\"\n}"
+            }
+          },
+          "description": "The refresh token is set automatically as an httpOnly cookie \u2014 enable Postman's cookie jar for this domain so /auth/refresh works."
+        },
+        {
+          "name": "Get Current User (Me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Refresh Access Token (rotates cookie)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data && data.accessToken) { pm.environment.set('accessToken', data.accessToken); }",
+                  "  const csrf = pm.cookies.get('csrfToken');",
+                  "  if (csrf) { pm.environment.set('csrfToken', csrf); }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/refresh",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/change-password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Password123\",\n  \"newPassword\": \"NewPassword456\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/forgot-password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{playerEmail}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/reset-password/{{resetToken}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"BrandNewPassword789\"\n}"
+            }
+          },
+          "description": "Copy the raw token from the reset URL emailed to the user and set it as the {{resetToken}} environment variable."
+        },
+        {
+          "name": "Create Auction Manager (Admin only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/managers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Auction Manager\",\n  \"email\": \"manager@auction.com\",\n  \"password\": \"Manager@123\",\n  \"phone\": \"9000090000\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "List My Sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/sessions"
+          }
+        },
+        {
+          "name": "Revoke a Session",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/sessions/{{sessionId}}"
+          }
+        },
+        {
+          "name": "Logout All Devices",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/logout-all"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Players",
+      "item": [
+        {
+          "name": "Get My Player Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/players/me"
+          }
+        },
+        {
+          "name": "Update My Player Profile (with photo/certificates)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/players/me",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "role",
+                  "value": "Batsman",
+                  "type": "text"
+                },
+                {
+                  "key": "age",
+                  "value": "24",
+                  "type": "text"
+                },
+                {
+                  "key": "basePrice",
+                  "value": "50000",
+                  "type": "text"
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "certificates",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get All Players (Manager/Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/players?page=1&limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Teams",
+      "item": [
+        {
+          "name": "Create Team (Manager, with logo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/teams",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "name",
+                  "value": "Thunder XI",
+                  "type": "text"
+                },
+                {
+                  "key": "tournament",
+                  "value": "{{tournamentId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "owner",
+                  "value": "Owner Name",
+                  "type": "text"
+                },
+                {
+                  "key": "coach",
+                  "value": "Coach Name",
+                  "type": "text"
+                },
+                {
+                  "key": "budget",
+                  "value": "1000000",
+                  "type": "text"
+                },
+                {
+                  "key": "logo",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get All Teams",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/teams"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tournaments",
+      "item": [
+        {
+          "name": "Create Tournament (Manager, with logo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tournaments",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "name",
+                  "value": "Summer Premier League 2026",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Annual auction tournament",
+                  "type": "text"
+                },
+                {
+                  "key": "venue",
+                  "value": "Kochi Stadium",
+                  "type": "text"
+                },
+                {
+                  "key": "startDate",
+                  "value": "2026-08-01",
+                  "type": "text"
+                },
+                {
+                  "key": "endDate",
+                  "value": "2026-08-15",
+                  "type": "text"
+                },
+                {
+                  "key": "registrationDeadline",
+                  "value": "2026-07-25",
+                  "type": "text"
+                },
+                {
+                  "key": "logo",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get All Tournaments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tournaments"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auctions",
+      "item": [
+        {
+          "name": "Create Auction (Manager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tournament\": \"{{tournamentId}}\",\n  \"name\": \"Main Auction\",\n  \"bidTimerSeconds\": 30\n}"
+            }
+          }
+        },
+        {
+          "name": "Get All Auctions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auctions"
+          }
+        },
+        {
+          "name": "Get Auction By Id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auctions/{{auctionId}}"
+          }
+        },
+        {
+          "name": "Start Auction (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/start"
+          }
+        },
+        {
+          "name": "Place Bid (Manager)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/bids",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team\": \"{{teamId}}\",\n  \"amount\": 50000\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Bid History",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/bids"
+          }
+        },
+        {
+          "name": "Get Live Leaderboard",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/leaderboard"
+          }
+        },
+        {
+          "name": "Restart Timer (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/restart-timer"
+          }
+        },
+        {
+          "name": "Pause Auction (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/pause"
+          }
+        },
+        {
+          "name": "Resume Auction (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/resume"
+          }
+        },
+        {
+          "name": "Sell / Resolve Current Player (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/sell"
+          }
+        },
+        {
+          "name": "Get Auction Results",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/results"
+          }
+        },
+        {
+          "name": "End Auction (Manager)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/auctions/{{auctionId}}/end"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Admin Dashboard Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/dashboard/admin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "Export Players Report (CSV)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/reports/players?format=csv"
+          }
+        },
+        {
+          "name": "Export Players Report (Excel)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/reports/players?format=xlsx"
+          }
+        },
+        {
+          "name": "Export Players Report (PDF)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/reports/players?format=pdf"
+          }
+        },
+        {
+          "name": "Export Teams Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/reports/teams?format=xlsx"
+          }
+        },
+        {
+          "name": "Export Auction Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/reports/auctions/{{auctionId}}?format=pdf"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin / Audit",
+      "item": [
+        {
+          "name": "Get Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/audit-logs?page=1&limit=50"
+          }
+        }
+      ]
+    }
+  ]
+}

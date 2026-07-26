@@ -1,0 +1,612 @@
+openapi: 3.0.3
+info:
+  title: Player Live Auction System API
+  description: >
+    REST + Socket.IO API for a real-time player auction platform
+    (Admin / Auction Manager / Player roles, JWT auth with refresh
+    rotation, Cloudinary media, live bidding).
+  version: 1.0.0
+servers:
+  - url: /api/v1
+    description: Current server (relative to wherever the API is deployed)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        statusCode: { type: integer }
+        message: { type: string }
+        data: {}
+    ApiError:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        statusCode: { type: integer }
+        message: { type: string }
+        errors: { type: array, items: { type: object } }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: API health check
+      security: []
+      responses:
+        '200': { description: OK }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new Player account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, format: password, minLength: 8 }
+                phone: { type: string }
+      responses:
+        '201': { description: OTP sent, awaiting verification }
+        '409': { description: Email already registered }
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify the OTP sent to a newly registered email; auto-logs in on success
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email: { type: string, format: email }
+                otp: { type: string, minLength: 6, maxLength: 6 }
+      responses:
+        '200': { description: Verified and logged in (accessToken returned, refresh cookie set) }
+
+  /auth/resend-otp:
+    post:
+      tags: [Auth]
+      summary: Resend the verification OTP (rate-limited)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: { email: { type: string, format: email } }
+      responses:
+        '200': { description: OTP resent }
+        '429': { description: Cooldown still active }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in (creates a new device session)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                rememberMe: { type: boolean, default: false }
+      responses:
+        '200': { description: Logged in }
+        '403': { description: Email not verified, or account deactivated }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and issue a new access token
+      security: []
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: New access token issued }
+        '401': { description: Invalid/expired/reused refresh token }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out of the current device only
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Logged out }
+
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Log out of every device
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: All sessions revoked }
+
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List active sessions/devices for the current user
+      responses:
+        '200': { description: Session list }
+
+  /auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke a specific session (remote logout of one device)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Session revoked }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the current authenticated user
+      responses:
+        '200': { description: Current user profile }
+
+  /auth/change-password:
+    put:
+      tags: [Auth]
+      summary: Change password (revokes all sessions)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password }
+                newPassword: { type: string, format: password, minLength: 8 }
+      responses:
+        '200': { description: Password changed }
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: { email: { type: string, format: email } }
+      responses:
+        '200': { description: Generic confirmation (does not leak account existence) }
+
+  /auth/reset-password/{token}:
+    post:
+      tags: [Auth]
+      summary: Reset password using the emailed token
+      security: []
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties: { password: { type: string, format: password, minLength: 8 } }
+      responses:
+        '200': { description: Password reset }
+
+  /auth/managers:
+    post:
+      tags: [Auth]
+      summary: (Admin) Create a new Auction Manager account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                phone: { type: string }
+      responses:
+        '201': { description: Manager created }
+
+  /players:
+    get:
+      tags: [Players]
+      summary: List players (paginated, filterable)
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: limit
+          schema: { type: integer }
+        - in: query
+          name: role
+          schema: { type: string }
+      responses:
+        '200': { description: Player list }
+
+  /players/me:
+    get:
+      tags: [Players]
+      summary: Get the logged-in player's own profile
+      responses:
+        '200': { description: Player profile }
+    put:
+      tags: [Players]
+      summary: Update own player profile (multipart — photo/certificates uploaded to Cloudinary)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                role: { type: string }
+                basePrice: { type: number }
+                photo: { type: string, format: binary }
+                certificates: { type: array, items: { type: string, format: binary } }
+      responses:
+        '200': { description: Profile updated }
+
+  /teams:
+    get:
+      tags: [Teams]
+      summary: List teams
+      security: []
+      parameters:
+        - in: query
+          name: tournament
+          schema: { type: string }
+      responses:
+        '200': { description: Team list }
+    post:
+      tags: [Teams]
+      summary: (Manager) Create a team
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, tournament, budget]
+              properties:
+                name: { type: string }
+                tournament: { type: string }
+                owner: { type: string }
+                coach: { type: string }
+                budget: { type: number }
+                logo: { type: string, format: binary }
+      responses:
+        '201': { description: Team created }
+
+  /teams/{id}:
+    get:
+      tags: [Teams]
+      summary: Get a team by id
+      security: []
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Team }
+    put:
+      tags: [Teams]
+      summary: (Manager) Update a team
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Team updated }
+    delete:
+      tags: [Teams]
+      summary: (Manager) Soft-delete a team
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Team deleted }
+
+  /tournaments:
+    get:
+      tags: [Tournaments]
+      summary: List tournaments
+      security: []
+      responses:
+        '200': { description: Tournament list }
+    post:
+      tags: [Tournaments]
+      summary: (Manager) Create a tournament
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, startDate, endDate]
+              properties:
+                name: { type: string }
+                description: { type: string }
+                venue: { type: string }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+                registrationDeadline: { type: string, format: date }
+                logo: { type: string, format: binary }
+      responses:
+        '201': { description: Tournament created }
+
+  /auctions:
+    get:
+      tags: [Auctions]
+      summary: List auctions
+      security: []
+      parameters:
+        - in: query
+          name: tournament
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [Pending, Live, Paused, Completed] }
+      responses:
+        '200': { description: Auction list }
+    post:
+      tags: [Auctions]
+      summary: (Manager) Create an auction from a tournament's approved registrations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tournament]
+              properties:
+                tournament: { type: string }
+                name: { type: string }
+                bidTimerSeconds: { type: integer, default: 30 }
+      responses:
+        '201': { description: Auction created (status Pending) }
+
+  /auctions/{id}:
+    get:
+      tags: [Auctions]
+      summary: Get full auction state
+      security: []
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Auction state }
+
+  /auctions/{id}/start:
+    put:
+      tags: [Auctions]
+      summary: (Manager) Start the auction — loads first player, starts the server-side timer
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Auction started }
+
+  /auctions/{id}/pause:
+    put:
+      tags: [Auctions]
+      summary: (Manager) Pause a live auction (timer pauses, remaining time preserved)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Auction paused }
+
+  /auctions/{id}/resume:
+    put:
+      tags: [Auctions]
+      summary: (Manager) Resume a paused auction
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Auction resumed }
+
+  /auctions/{id}/restart-timer:
+    put:
+      tags: [Auctions]
+      summary: (Manager) Restart the current player's countdown to full duration
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Timer restarted }
+
+  /auctions/{id}/bids:
+    post:
+      tags: [Auctions]
+      summary: (Manager) Place a bid for a team on the current player
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [team, amount]
+              properties:
+                team: { type: string }
+                amount: { type: number }
+      responses:
+        '201': { description: Bid placed (broadcast via Socket.IO newBid/highestBid) }
+    get:
+      tags: [Auctions]
+      summary: Get bid history for the auction
+      security: []
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Bid history }
+
+  /auctions/{id}/sell:
+    put:
+      tags: [Auctions]
+      summary: (Manager) Manually resolve the current player (sold/unsold), advances the queue
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Player resolved }
+
+  /auctions/{id}/end:
+    put:
+      tags: [Auctions]
+      summary: (Manager) End the auction early
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Auction ended }
+
+  /auctions/{id}/results:
+    get:
+      tags: [Auctions]
+      summary: Get sold/unsold results for an auction
+      security: []
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Results }
+
+  /auctions/{id}/leaderboard:
+    get:
+      tags: [Auctions]
+      summary: Live per-team standings (spend, squad size, current highest bidder)
+      security: []
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Leaderboard }
+
+  /dashboard/admin:
+    get:
+      tags: [Dashboard]
+      summary: (Admin) Full platform analytics — totals, revenue trend, top players/teams, active managers
+      responses:
+        '200': { description: Admin dashboard stats }
+
+  /dashboard/manager:
+    get:
+      tags: [Dashboard]
+      summary: (Manager) Dashboard scoped to the manager's own tournaments
+      responses:
+        '200': { description: Manager dashboard stats }
+
+  /dashboard/player:
+    get:
+      tags: [Dashboard]
+      summary: (Player) Dashboard scoped to the player's own registrations
+      responses:
+        '200': { description: Player dashboard stats }
+
+  /reports/players:
+    get:
+      tags: [Reports]
+      summary: (Manager/Admin) Export a report of all players
+      parameters:
+        - in: query
+          name: format
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
+      responses:
+        '200':
+          description: File download
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+
+  /reports/teams:
+    get:
+      tags: [Reports]
+      summary: (Manager/Admin) Export a report of all teams
+      parameters:
+        - in: query
+          name: format
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
+      responses:
+        '200': { description: File download }
+
+  /reports/auctions/{id}:
+    get:
+      tags: [Reports]
+      summary: (Manager/Admin) Export a report for a single auction
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: format
+          schema: { type: string, enum: [pdf, xlsx, csv], default: pdf }
+      responses:
+        '200': { description: File download }
+
+  /admin/managers:
+    get:
+      tags: [Admin]
+      summary: (Admin) List all Auction Managers
+      responses:
+        '200': { description: Manager list }
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: (Admin) List all users, optionally filtered by role
+      parameters:
+        - in: query
+          name: role
+          schema: { type: string, enum: [admin, manager, player] }
+      responses:
+        '200': { description: User list }
+
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: (Admin) View the audit trail (logins, CRUD, auction actions)
+      parameters:
+        - in: query
+          name: entityType
+          schema: { type: string }
+        - in: query
+          name: actor
+          schema: { type: string }
+      responses:
+        '200': { description: Audit log entries }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Get the current user's notifications
+      parameters:
+        - in: query
+          name: unreadOnly
+          schema: { type: boolean }
+      responses:
+        '200': { description: Notification list }

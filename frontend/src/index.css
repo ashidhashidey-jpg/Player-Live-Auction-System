@@ -1,0 +1,108 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-bg text-ink font-body antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display text-ink;
+  }
+
+  /* Visible keyboard focus everywhere (accessibility) */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    @apply outline-none ring-2 ring-primary-400 ring-offset-2 ring-offset-bg;
+  }
+
+  ::selection {
+    background-color: #E9E3FD;
+  }
+}
+
+@layer components {
+  /* Card shell used across all dashboards */
+  .card {
+    @apply bg-surface rounded-xl2 shadow-card border border-primary-100/60 p-5;
+  }
+
+  /* Card with a thin role-colored top accent bar */
+  .card-accent {
+    @apply relative overflow-hidden;
+  }
+  .card-accent::before {
+    content: '';
+    @apply absolute inset-x-0 top-0 h-1.5;
+  }
+  .card-accent--admin::before { @apply bg-primary-500; }
+  .card-accent--manager::before { @apply bg-pink-400; }
+  .card-accent--player::before { @apply bg-mint-400; }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold text-sm px-4 py-2.5 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed select-none;
+  }
+  .btn-primary {
+    @apply btn bg-primary-500 text-white hover:bg-primary-600 shadow-soft active:scale-[0.98];
+  }
+  .btn-secondary {
+    @apply btn bg-primary-50 text-primary-700 hover:bg-primary-100 active:scale-[0.98];
+  }
+  .btn-outline {
+    @apply btn border border-primary-200 text-primary-600 hover:bg-primary-50 active:scale-[0.98];
+  }
+  .btn-danger {
+    @apply btn bg-pink-500 text-white hover:bg-pink-600 active:scale-[0.98];
+  }
+  .btn-ghost {
+    @apply btn text-ink-soft hover:bg-primary-50 hover:text-primary-700;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-primary-100 bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-colors focus:border-primary-400 disabled:bg-primary-50/60;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-ink-soft mb-1.5;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+  .badge-violet { @apply badge bg-primary-100 text-primary-700; }
+  .badge-pink { @apply badge bg-pink-100 text-pink-600; }
+  .badge-mint { @apply badge bg-mint-100 text-mint-600; }
+  .badge-amber { @apply badge bg-amber-100 text-amber-500; }
+  .badge-gray { @apply badge bg-primary-50 text-ink-soft; }
+
+  /* Signature element: the live bid ticker pill */
+  .bid-ticker {
+    @apply inline-flex items-center gap-2 rounded-full bg-ink text-white pl-2.5 pr-4 py-1.5 shadow-soft;
+  }
+  .bid-ticker__dot {
+    @apply h-2 w-2 rounded-full bg-mint-400 animate-pulseDot;
+  }
+  .bid-ticker__amount {
+    @apply font-mono font-semibold tracking-wide text-sm;
+  }
+
+  .sidebar-link {
+    @apply flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-ink-soft transition-colors hover:bg-primary-50 hover:text-primary-700;
+  }
+  .sidebar-link.active {
+    @apply bg-primary-100 text-primary-700;
+  }
+
+  .skeleton {
+    @apply animate-pulse bg-primary-100/70 rounded-lg;
+  }
+}
