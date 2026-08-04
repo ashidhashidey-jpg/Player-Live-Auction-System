@@ -8,11 +8,12 @@ const Session = require('../models/Session');
 const AuditLog = require('../models/AuditLog');
 const sendEmail = require('../utils/sendEmail');
 const logAction = require('../utils/audit');
+const logger = require('../config/logger');
 const { notifyUser } = require('../services/notificationService');
 const { generateOtp, generateResetToken, hashToken } = require('../utils/otp');
 const { parseDeviceLabel } = require('../utils/deviceParser');
 const { otpEmailTemplate, passwordResetEmailTemplate, welcomeEmailTemplate } = require('../utils/emailTemplates');
-const { issueCsrfToken } = require('../middleware/csrf');
+const { issueCsrfToken, csrfCookieOptions } = require('../middleware/csrf');
 const {
   generateAccessToken,
   signRefreshToken,
@@ -37,7 +38,9 @@ const issueAndSendOtp = async (user) => {
     otp,
     expiresInMinutes: OTP_EXPIRE_MINUTES,
   });
-  await sendEmail({ to: user.email, subject, html, text });
+  sendEmail({ to: user.email, subject, html, text }).catch((err) => {
+    logger.error(`Failed to send verification OTP email to ${user.email}: ${err.message}`);
+  });
 };
 
 /**
@@ -52,11 +55,22 @@ const registerPlayer = asyncHandler(async (req, res) => {
   if (existing) throw new ApiError(409, 'An account with this email already exists.');
 
   const user = await User.create({ name, email, password, phone, role: 'player', isVerified: false });
+  let playerCreated = false;
 
-  // Create an empty shell Player profile the user will complete later
-  await Player.create({ user: user._id, role: 'Unspecified', basePrice: 0 });
+  try {
+    // Create an empty shell Player profile the user will complete later
+    await Player.create({ user: user._id, role: 'Unspecified', basePrice: 0 });
+    playerCreated = true;
 
-  await issueAndSendOtp(user);
+    await issueAndSendOtp(user);
+  } catch (error) {
+    // Clean up created documents on failure to prevent inconsistent database state
+    if (playerCreated) {
+      await Player.deleteOne({ user: user._id });
+    }
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
 
   res.status(201).json(
     new ApiResponse(
@@ -95,8 +109,8 @@ const verifyEmail = asyncHandler(async (req, res) => {
   await user.save({ validateBeforeSave: false });
 
   const { subject, html, text } = welcomeEmailTemplate({ name: user.name });
-  await sendEmail({ to: user.email, subject, html, text }).catch(() => {
-    // A failed welcome email must never block a successful verification/login
+  sendEmail({ to: user.email, subject, html, text }).catch((err) => {
+    logger.error(`Failed to send welcome email to verified user ${user.email}: ${err.message}`);
   });
 
   await sendTokenResponse(user, 200, res, 'Email verified successfully. You are now logged in.', req);
@@ -183,7 +197,7 @@ const refreshToken = asyncHandler(async (req, res) => {
   try {
     decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
   } catch (err) {
-    res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+    res.clearCookie('refreshToken', refreshCookieOptions());
     throw new ApiError(401, 'Invalid or expired refresh token. Please log in again.');
   }
 
@@ -194,14 +208,14 @@ const refreshToken = asyncHandler(async (req, res) => {
     // Reuse of an old/rotated token, or the session was already revoked:
     // remove the session record entirely as a stolen-token countermeasure.
     if (session) await session.deleteOne();
-    res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+    res.clearCookie('refreshToken', refreshCookieOptions());
     throw new ApiError(401, 'Refresh token reuse detected. Please log in again for your security.');
   }
 
   const user = await User.findById(decoded.id);
   if (!user || !user.isActive) {
     await session.deleteOne();
-    res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+    res.clearCookie('refreshToken', refreshCookieOptions());
     throw new ApiError(401, 'User no longer exists or is deactivated.');
   }
 
@@ -245,8 +259,8 @@ const logout = asyncHandler(async (req, res) => {
     ipAddress: req.ip,
   });
 
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
-  res.clearCookie('csrfToken', { path: '/' });
+  res.clearCookie('refreshToken', refreshCookieOptions());
+  res.clearCookie('csrfToken', csrfCookieOptions());
   res.status(200).json(new ApiResponse(200, null, 'Logged out successfully.'));
 });
 
@@ -267,8 +281,8 @@ const logoutAllDevices = asyncHandler(async (req, res) => {
     ipAddress: req.ip,
   });
 
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
-  res.clearCookie('csrfToken', { path: '/' });
+  res.clearCookie('refreshToken', refreshCookieOptions());
+  res.clearCookie('csrfToken', csrfCookieOptions());
   res.status(200).json(new ApiResponse(200, { sessionsRevoked: deletedCount }, 'Logged out from all devices.'));
 });
 
@@ -353,8 +367,8 @@ const changePassword = asyncHandler(async (req, res) => {
 
   await Session.deleteMany({ user: user._id });
 
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
-  res.clearCookie('csrfToken', { path: '/' });
+  res.clearCookie('refreshToken', refreshCookieOptions());
+  res.clearCookie('csrfToken', csrfCookieOptions());
   res.status(200).json(new ApiResponse(200, null, 'Password changed successfully. Please log in again.'));
 });
 
@@ -425,8 +439,8 @@ const resetPassword = asyncHandler(async (req, res) => {
 
   await Session.deleteMany({ user: user._id });
 
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
-  res.clearCookie('csrfToken', { path: '/' });
+  res.clearCookie('refreshToken', refreshCookieOptions());
+  res.clearCookie('csrfToken', csrfCookieOptions());
   res.status(200).json(new ApiResponse(200, null, 'Password reset successfully. Please log in with your new password.'));
 });
 
@@ -452,7 +466,9 @@ const createManager = asyncHandler(async (req, res) => {
   });
 
   const { subject, html, text } = welcomeEmailTemplate({ name: manager.name });
-  await sendEmail({ to: manager.email, subject, html, text }).catch(() => {});
+  sendEmail({ to: manager.email, subject, html, text }).catch((err) => {
+    logger.error(`Failed to send welcome email to manager ${manager.email}: ${err.message}`);
+  });
 
   await AuditLog.create({
     actor: req.user._id,

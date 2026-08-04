@@ -2,6 +2,7 @@ import { io } from 'socket.io-client';
 import { SOCKET_URL } from '../config/constants';
 
 let socket = null;
+let currentToken = null;
 
 /**
  * Lazily creates a single shared Socket.IO connection for the whole app.
@@ -9,8 +10,16 @@ let socket = null;
  * connected user; anonymous/read-only viewing is still allowed.
  */
 export const getSocket = (token) => {
-  if (socket) return socket;
+  if (socket) {
+    if (token === currentToken) {
+      return socket;
+    }
+    // Token has changed (e.g. login, logout, or refresh). Rebuild connection.
+    socket.disconnect();
+    socket = null;
+  }
 
+  currentToken = token;
   socket = io(SOCKET_URL, {
     autoConnect: true,
     withCredentials: true,

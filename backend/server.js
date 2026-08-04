@@ -11,12 +11,23 @@ const initSocket = require('./sockets/socketHandler');
 
 const PORT = process.env.PORT || 5000;
 
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://player-live-auction-system.vercel.app',
+];
+if (process.env.CLIENT_URL) {
+  allowedOrigins.push(process.env.CLIENT_URL);
+}
+
 const server = http.createServer(app);
-const io = new Server(server,{
-    cors:{
-        origin:process.env.CLIENT_URL,
-        credentials:true
-    }
+const io = new Server(server, {
+  cors: {
+    origin: allowedOrigins,
+    credentials: true
+  }
 });
 
 // Make io accessible in controllers via req.app.get('io')
@@ -28,6 +39,10 @@ const startServer = async () => {
     console.log("1. Starting server...");
     await connectDB();
     console.log("2. MongoDB Connected");
+
+    // Verify SMTP connection on startup
+    const { verifySmtpConnection } = require('./utils/sendEmail');
+    await verifySmtpConnection();
 
     server.listen(PORT, () => {
   console.log(`✅ Server Started on port ${PORT}`);

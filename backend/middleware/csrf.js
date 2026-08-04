@@ -13,7 +13,7 @@ const ApiError = require('../utils/ApiError');
 const csrfCookieOptions = () => ({
   httpOnly: false, // must be readable by front-end JS so it can be echoed back in a header
   secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
   maxAge: 30 * 24 * 60 * 60 * 1000,
   path: '/',
 });
@@ -51,5 +51,6 @@ const attachCsrfToken = (req,res,next)=>{
 module.exports = {
     issueCsrfToken,
     verifyCsrfToken,
-    attachCsrfToken
+    attachCsrfToken,
+    csrfCookieOptions,
 }

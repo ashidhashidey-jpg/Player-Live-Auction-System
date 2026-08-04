@@ -18,11 +18,13 @@ const notifyUser = async ({ recipientId, title, message, type = 'General', relat
     });
 
     if (email) {
-      await sendEmail({
+      sendEmail({
         to: email,
         subject: title,
         text: message,
         html: `<p>${message}</p>`,
+      }).catch((err) => {
+        logger.error(`Failed to send email notification to ${email}: ${err.message}`);
       });
     }
   } catch (error) {

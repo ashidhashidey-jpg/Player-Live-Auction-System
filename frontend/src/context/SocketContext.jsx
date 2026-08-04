@@ -6,9 +6,9 @@ import { useAuthContext } from './AuthContext';
 const SocketContext = createContext(null);
 
 export const SocketProvider = ({ children }) => {
-  const { isAuthenticated } = useAuthContext();
+  const { accessToken } = useAuthContext();
 
-  const socket = useMemo(() => getSocket(getAccessToken()), [isAuthenticated]);
+  const socket = useMemo(() => getSocket(accessToken), [accessToken]);
 
   useEffect(() => {
     return () => {

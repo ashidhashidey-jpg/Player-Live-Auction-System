@@ -32,7 +32,7 @@ const signRefreshToken = (userId, sessionId, rememberMe) => {
 const refreshCookieOptions = (rememberMe = false) => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
   maxAge: rememberMe ? THIRTY_DAYS_MS : SEVEN_DAYS_MS,
   path: '/api/v1/auth',
 });

@@ -7,15 +7,18 @@ const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [accessToken, setAccessTokenState] = useState(null);
   const [loading, setLoading] = useState(true); // true while we check for an existing session on load
 
   const applySession = useCallback((sessionUser, token) => {
     setAccessToken(token);
+    setAccessTokenState(token);
     setUser(sessionUser);
   }, []);
 
   const clearSession = useCallback(() => {
     setAccessToken(null);
+    setAccessTokenState(null);
     setUser(null);
   }, []);
 
@@ -28,6 +31,7 @@ export const AuthProvider = ({ children }) => {
         const token = data?.data?.accessToken;
         if (token) {
           setAccessToken(token);
+          setAccessTokenState(token);
           const meRes = await authService.getMe();
           setUser(meRes.data.data);
         }
@@ -94,6 +98,7 @@ export const AuthProvider = ({ children }) => {
 
   const value = {
     user,
+    accessToken,
     isAuthenticated: Boolean(user),
     loading,
     login,
