@@ -38,6 +38,10 @@ const issueAndSendOtp = async (user) => {
     otp,
     expiresInMinutes: OTP_EXPIRE_MINUTES,
   });
+  if (process.env.NODE_ENV !== 'production') {
+    logger.info(`[DEV ONLY] OTP for ${user.email} is: ${otp}`);
+  }
+
   sendEmail({ to: user.email, subject, html, text }).catch((err) => {
     logger.error(`Failed to send verification OTP email to ${user.email}: ${err.message}`);
   });
