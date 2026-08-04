@@ -18,19 +18,50 @@ const transporter = nodemailer.createTransport({
  * Sends a transactional email (approval, rejection, auction results, etc.)
  */
 const sendEmail = async ({ to, subject, html, text }) => {
+  const fromAddress = process.env.EMAIL_FROM || `"Auction11" <${process.env.SMTP_USER}>`;
+
+  // 1. Try primary transporter
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || `"Auction11" <${process.env.SMTP_USER}>`,
+    const info = await transporter.sendMail({
+      from: fromAddress,
       to,
       subject,
       text: text || undefined,
       html: html || undefined,
     });
-
     logger.info(`Email sent to ${to}: ${subject}`);
-  } catch (error) {
-    logger.error(`Failed to send email to ${to}: ${error.message}`);
-    throw error;
+    return info;
+  } catch (primaryError) {
+    logger.warn(`Primary SMTP transport failed: ${primaryError.message}. Attempting fallback to port 465 (SSL/TLS)...`);
+  }
+
+  // 2. Fallback to Port 465 SSL/TLS if the primary transporter fails
+  try {
+    const fallbackTransporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 5000,
+    });
+
+    const info = await fallbackTransporter.sendMail({
+      from: fromAddress,
+      to,
+      subject,
+      text: text || undefined,
+      html: html || undefined,
+    });
+    logger.info(`Email sent to ${to} via fallback port 465: ${subject}`);
+    return info;
+  } catch (fallbackError) {
+    logger.error(`Failed to send email to ${to} (all transports exhausted): ${fallbackError.message}`);
+    throw fallbackError;
   }
 };
 
