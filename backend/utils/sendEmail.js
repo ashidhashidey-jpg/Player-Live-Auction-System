@@ -9,9 +9,9 @@ const transporter = nodemailer.createTransport({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
-  connectionTimeout: 5000, // 5 seconds connection timeout
-  greetingTimeout: 5000,   // 5 seconds greeting timeout
-  socketTimeout: 5000,     // 5 seconds socket inactivity timeout
+connectionTimeout: 20000,
+greetingTimeout: 20000,
+socketTimeout: 20000,    // 5 seconds socket inactivity timeout
 });
 
 /**
