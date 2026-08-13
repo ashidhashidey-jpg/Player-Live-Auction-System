@@ -19,6 +19,7 @@ const apiRoutes = require('./routes/index');
 const { errorConverter, errorHandler, notFound } = require('./middleware/errorHandler');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security headers
 app.use(helmet({
